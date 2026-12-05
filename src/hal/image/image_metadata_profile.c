@@ -1,0 +1,37 @@
+#include "image_metadata.h"
+#include "image_metadata_config.h"
+#include "isp_project_config.h"
+const unsigned long g_image_metadata_contract[32] = {
+    0x00505349UL,
+    0x00038006UL,
+    0x01010058UL,
+    0x0000A603UL,
+    0x00000000UL,
+    0x00000000UL,
+    0x00000000UL,
+    0x00010000UL,
+    0x001E8000UL,
+    0x00200000UL,
+    0x00010000UL,
+    0x00008000UL,
+    ISP_LINK_PARAMETER_0,
+    ISP_LINK_PARAMETER_1,
+    0x00000000UL,
+    0x00000000UL,
+    0x41463752UL,
+    0x41334D36UL,
+    0x46433348UL,
+    0x00000043UL,
+    0x4D364152UL,
+    0x00000033UL,
+    0x00000000UL,
+    0x00000608UL,
+    0x31445055UL,
+    0x04012003UL,
+    0x31563341UL,
+    IMAGE_BOOT_VERSION,
+    ISP_POLICY_UART_BAUD,
+    0x00000000UL,
+    0x00000000UL,
+    0x00000000UL
+};

@@ -1,0 +1,11 @@
+# IDE Clean retains formal images.
+.PHONY: clean-obj ra6m3-layout
+clean-obj:
+	powershell -NoProfile -ExecutionPolicy Bypass -File "../scripts/clean_intermediates.ps1"
+Sample_Project_RA6M3_Xmodem_Transfer.elf: ra6m3-layout
+ra6m3-layout:
+	powershell -NoProfile -ExecutionPolicy Bypass -File "../scripts/prepare_linker.ps1" -BuildDir .
+.PHONY: ra6m3-package
+secondary-outputs: ra6m3-package
+ra6m3-package: Sample_Project_RA6M3_Xmodem_Transfer.elf Sample_Project_RA6M3_Xmodem_Transfer.srec
+	powershell -NoProfile -ExecutionPolicy Bypass -File "../scripts/package_image.ps1" -BuildDir .

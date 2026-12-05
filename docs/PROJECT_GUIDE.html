@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><title>Sample_Project_RA6M3_Xmodem_Transfer</title><style>body{font:16px/1.65 'Microsoft JhengHei',sans-serif;color:#17212b;max-width:960px;margin:28px auto;padding:0 20px}
+h1,h2,h3{line-height:1.35}h2{margin-top:1.8em}a{color:#005e99}table{border-collapse:collapse;width:100%;font-size:.95em}
+td,th{border:1px solid #ccd1d5;padding:7px 10px;text-align:left;overflow-wrap:anywhere}th{background:#f1f4f7}
+code{font-family:Consolas,monospace;font-size:.9em;overflow-wrap:anywhere;word-break:break-word}
+pre{background:#f4f5f6;padding:12px;white-space:pre-wrap}svg{max-width:100%;height:auto}.mermaid{background:white;text-align:center}
+@media print{@page{size:A4;margin:12mm}body{font-size:10.5pt;max-width:none;margin:0;padding:0}h1{font-size:22pt}
+h2{font-size:16pt;break-after:avoid-page}h3{break-after:avoid-page}table,pre,.mermaid,.mermaid svg{break-inside:avoid-page}
+.flow-start{break-before:page}.mermaid svg{max-height:200mm}a{text-decoration:none}p,li{orphans:3;widows:3}}</style></head><body><h1>EK-RA6M3 Xmodem 獨立傳輸測試指南</h1>
+<p><a href="../README.md">繁體中文 README</a> · <a href="../README.en.md">English README</a></p>
+<p>EK-RA6M3 的 Xmodem 獨立傳輸測試範例，提供 PING、ECHO 與計數器。</p>
+<p>PC／MCU Host Bridge／RA6M3 Device 為三個角色。此工程執行 Device 端功能。
+資料介面與 Log 使用不同接線。</p>
+<h2 id="快速目錄">快速目錄</h2>
+<ul>
+<li><a href="#%E6%8E%A5%E7%B7%9A%E8%88%87%E4%BE%9B%E9%9B%BB">接線與供電</a></li>
+<li><a href="#Boot-mode-%E8%88%87%E7%89%88%E8%BC%89-J-Link">Boot mode 與版載 J-Link</a></li>
+<li><a href="#e%C2%B2-studio-%E5%BB%BA%E7%BD%AE%E8%88%87%E8%BC%B8%E5%87%BA">e² studio 建置與輸出</a></li>
+<li><a href="#Tool-%E6%93%8D%E4%BD%9C">Tool 操作</a></li>
+<li><a href="#%E5%B0%81%E5%8C%85%E6%A0%BC%E5%BC%8F">封包格式</a></li>
+<li><a href="#%E6%A9%9F%E5%88%B6%E8%88%87%E5%8E%9F%E5%A7%8B%E7%A2%BC">機制與原始碼</a></li>
+</ul>
+<h2 id="接線與供電">接線與供電</h2>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>MCU 訊號</th>
+<th>EVB 接點</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Device data TX</td>
+<td>SCI8 / P105</td>
+<td>PMOD2 J25-2</td>
+</tr>
+<tr>
+<td>Device data RX</td>
+<td>SCI8 / P104</td>
+<td>PMOD2 J25-3</td>
+</tr>
+<tr>
+<td>Log TX</td>
+<td>SCI7 / P613</td>
+<td>J23-2</td>
+</tr>
+<tr>
+<td>Log RX</td>
+<td>SCI7 / P614</td>
+<td>J23-1</td>
+</tr>
+<tr>
+<td>LED1</td>
+<td>P403，active-high</td>
+<td>板載藍色 LED，E27 保持連通</td>
+</tr>
+<tr>
+<td>共地</td>
+<td>GND</td>
+<td>例如 PMOD2 J25-5</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>UART TX 交叉接至對端 RX，所有裝置共地。</li>
+<li>本板 I/O 使用相容的 3.3 V 訊號。Host 電壓不相容時，使用合適的位準轉換。</li>
+<li>PMOD／mikroBUS／shield 保持與上述訊號相容，避免額外模組共用相同腳位。</li>
+<li>IIC2 板上 R11／R41 提供 1.5 kΩ 上拉至 3.3 V。</li>
+<li>Device 的 SCI8 通道號不是 Tool 的 Bridge port 編號。Bridge port 依 Host 實際接線選擇。</li>
+<li>Tool 共用文件的 Device Log／UART0 Log 用語，在本範例對應獨立 SCI7。</li>
+</ul>
+<h2 id="Boot-mode-與版載-J-Link">Boot mode 與版載 J-Link</h2>
+<ul>
+<li>J10 DEBUG USB：版載 SEGGER J-Link，介面選 SWD。</li>
+<li>J8：1–2。J9：開路。J29：四組短路帽保持接上。</li>
+<li>J16：開路，從使用者 Flash 啟動。</li>
+<li>J16 短路後重置會選擇 MCU ROM SCI／USB loader。</li>
+<li>P201／MD 保留給硬體啟動模式，不設定為 GPIO 輸出。</li>
+<li>J15 預設 1–2，用於 USB FS 電源路徑。</li>
+<li>本範例 Log 從 J23 另接 USB-UART。J-Link 連線與 Log 分開。</li>
+</ul>
+<h2 id="e²-studio-建置與輸出">e² studio 建置與輸出</h2>
+<ol>
+<li>以 <strong>Existing Projects into Workspace</strong> 匯入目前工程。</li>
+<li>確認 FSP 6.7.0、R7FA6M3AH3CFC、EK-RA6M3 與 LLVM22.1.0。</li>
+<li>開啟 <code>configuration.xml</code> 檢視 Stack、Pins 與 Clock。</li>
+<li>修改 FSP 設定後，明確執行 <strong>Generate Project Content</strong>。</li>
+<li>執行 <strong>Project → Build Project</strong>。</li>
+</ol>
+<p>建置會檢查既有設定並產生目前角色的映像。正常建置保留可編輯 FSP 設定。
+<code>build.bat</code> 為可選的自動化入口。IDE 建置是主要操作方式。</p>
+<ul>
+<li><code>Debug/Sample_Project_RA6M3_Xmodem_Transfer.elf</code>：e² studio／J-Link 使用。</li>
+<li><code>Debug/Sample_Project_RA6M3_Xmodem_Transfer.hex</code>：目前角色的 programmer 映像。</li>
+<li><code>Debug/Sample_Project_RA6M3_Xmodem_Transfer.srec</code> 與 <code>.map</code>：相同建置的映像／連結資料。</li>
+</ul>
+<p>預設時鐘為 24 MHz 晶體、PLL240 MHz、CPU/PCLKA/PCLKD120 MHz、PCLKB/FCLK60 MHz。
+GPT0 每 1 ms 進入 <code>tmr_1ms_IRQ()</code>，每 500 ms／1000 ms 設定旗標。
+<code>loop()</code> 在短臨界區取走旗標，再執行 LED／Log。</p>
+<h2 id="Tool-操作">Tool 操作</h2>
+<p>Tool 需具備 A3V1／RA6M3 映像識別支援。Host Link 仍使用已支援的 MCU Host Bridge。
+Device 介面的預設值為 115200 baud，8-N-1。</p>
+<ol>
+<li>在 e² studio 匯入此工程，確認 FSP 6.7.0，執行 <strong>Project → Build Project</strong>。</li>
+<li>以版載 J-Link／SWD 下載 <code>Debug/Sample_Project_RA6M3_Xmodem_Transfer.elf</code>，結束除錯後重置。</li>
+<li>完成資料線與獨立 Log 接線，開啟 Tool 並執行 <strong>Open + Probe Host</strong>。</li>
+<li>選擇 <strong>Xmodem Transfer → Discover Test Target → Transfer Test</strong>。</li>
+</ol>
+<p>XMODEM-CRC128 串流由 command <code>0x24</code> 啟動，寫入診斷 RAM sink 並核對 CRC32。</p>
+<p>Transfer 使用自己的 programmer HEX／ELF。測試不需要 App BIN，且未連結 Flash erase／program 服務。</p>
+<p>Boot 預設靜默。App／Transfer 每秒輸出 ALIVE，並於啟動時列出 Log 接腳。
+Log 或 LED 失敗各自保留錯誤狀態。
+初始化失敗不會顯示 ISP ready。</p>
+<p>未知結果先保留 Tool Log 與 JSON／HTML report，再以唯讀 Discover／metadata readback 確認狀態。
+未確認的 END／EOT 不會授權自動重寫。</p>
+<h2 id="封包格式">封包格式</h2>
+<ul>
+<li>Framed control：<code>IS</code>、version、type、LE16 sequence、command、status、LE16 length、payload、LE32 CRC32。</li>
+<li>header 為 10 bytes，payload 上限 96 bytes，完整 frame 上限 110 bytes。</li>
+<li>CRC32/ISO-HDLC 涵蓋 header 與 payload。</li>
+<li>metadata 為 256 bytes，使用四個 64-byte 片段 staging／readback。</li>
+<li>共用 INFO：<code>01</code>。App ENTER：<code>02</code>。App／Boot READ_METADATA：<code>08</code>。</li>
+<li>Boot 更新 command：METADATA <code>03</code>、START <code>04</code>、WRITE <code>05</code>、END <code>06</code>、ABORT <code>07</code>。</li>
+<li>PING <code>20</code>、ECHO <code>21</code> 與診斷計數器由 App／Transfer 提供。</li>
+<li>command <code>0x24</code> 進入診斷 CRC128 串流。</li>
+<li>Boot 以 START 進入更新串流，SOH block 為 128 bytes。</li>
+<li>block 使用 CRC16/XMODEM，最後一個傳輸 block 以 <code>0x1A</code> 補齊。</li>
+<li>更新資料使用 SOH／EOT 串流，framed WRITE／END 適用於 UART ISP／I2C ISP。</li>
+<li>EOT 完成後才回 ACK，App／Transfer 的串流 sink 僅核對資料 CRC32。</li>
+</ul>
+<h2 id="A3V1-映像配置">A3V1 映像配置</h2>
+<table>
+<thead>
+<tr>
+<th>區域</th>
+<th>位址或大小</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boot</td>
+<td><code>0x00000000</code>–<code>0x0000FFFF</code>，64 KiB</td>
+</tr>
+<tr>
+<td>App 更新區</td>
+<td><code>0x00010000</code>–<code>0x001F7FFF</code>，1952 KiB</td>
+</tr>
+<tr>
+<td>保留最後區塊</td>
+<td><code>0x001F8000</code>–<code>0x001FFFFF</code>，32 KiB</td>
+</tr>
+<tr>
+<td>Entry prefix</td>
+<td>App + <code>0x000</code>，SP／Thumb reset</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>App + <code>0x100</code>，256 bytes</td>
+</tr>
+<tr>
+<td>A3V1 descriptor</td>
+<td>App + <code>0x200</code>，32 bytes</td>
+</tr>
+<tr>
+<td>完整向量表</td>
+<td>App + <code>0x400</code>，112 entries</td>
+</tr>
+<tr>
+<td>可執行碼起點</td>
+<td>App + <code>0x600</code></td>
+</tr>
+<tr>
+<td>CRC32</td>
+<td>BIN 最後 4 bytes，little-endian</td>
+</tr>
+<tr>
+<td>RAM 交接保留</td>
+<td><code>0x2007FFE0</code>–<code>0x2007FFFF</code>，32 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>standalone Transfer 僅使用自己的 programmer 映像。</p>
+<h2 id="傳輸與前景排程" class="flow-start">傳輸與前景排程</h2>
+<pre class="mermaid" data-processed="true"><svg id="mermaid-1796474563489" width="100%" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="flowchart" style="max-width: 656px;" viewBox="0 0 656 610" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#mermaid-1796474563489{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#000000;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#mermaid-1796474563489 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#mermaid-1796474563489 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#mermaid-1796474563489 .error-icon{fill:#552222;}#mermaid-1796474563489 .error-text{fill:#552222;stroke:#552222;}#mermaid-1796474563489 .edge-thickness-normal{stroke-width:1px;}#mermaid-1796474563489 .edge-thickness-thick{stroke-width:3.5px;}#mermaid-1796474563489 .edge-pattern-solid{stroke-dasharray:0;}#mermaid-1796474563489 .edge-thickness-invisible{stroke-width:0;fill:none;}#mermaid-1796474563489 .edge-pattern-dashed{stroke-dasharray:3;}#mermaid-1796474563489 .edge-pattern-dotted{stroke-dasharray:2;}#mermaid-1796474563489 .marker{fill:#666;stroke:#666;}#mermaid-1796474563489 .marker.cross{stroke:#666;}#mermaid-1796474563489 svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#mermaid-1796474563489 p{margin:0;}#mermaid-1796474563489 .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#000000;}#mermaid-1796474563489 .cluster-label text{fill:#333;}#mermaid-1796474563489 .cluster-label span{color:#333;}#mermaid-1796474563489 .cluster-label span p{background-color:transparent;}#mermaid-1796474563489 .label text,#mermaid-1796474563489 span{fill:#000000;color:#000000;}#mermaid-1796474563489 .node rect,#mermaid-1796474563489 .node circle,#mermaid-1796474563489 .node ellipse,#mermaid-1796474563489 .node polygon,#mermaid-1796474563489 .node path{fill:#eee;stroke:#999;stroke-width:1px;}#mermaid-1796474563489 .rough-node .label text,#mermaid-1796474563489 .node .label text,#mermaid-1796474563489 .image-shape .label,#mermaid-1796474563489 .icon-shape .label{text-anchor:middle;}#mermaid-1796474563489 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#mermaid-1796474563489 .rough-node .label,#mermaid-1796474563489 .node .label,#mermaid-1796474563489 .image-shape .label,#mermaid-1796474563489 .icon-shape .label{text-align:center;}#mermaid-1796474563489 .node.clickable{cursor:pointer;}#mermaid-1796474563489 .root .anchor path{fill:#666!important;stroke-width:0;stroke:#666;}#mermaid-1796474563489 .arrowheadPath{fill:#333333;}#mermaid-1796474563489 .edgePath .path{stroke:#666;stroke-width:1px;}#mermaid-1796474563489 .flowchart-link{stroke:#666;fill:none;}#mermaid-1796474563489 .edgeLabel{background-color:white;text-align:center;}#mermaid-1796474563489 .edgeLabel p{background-color:white;}#mermaid-1796474563489 .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#mermaid-1796474563489 .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#mermaid-1796474563489 .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#mermaid-1796474563489 .cluster text{fill:#333;}#mermaid-1796474563489 .cluster span{color:#333;}#mermaid-1796474563489 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#mermaid-1796474563489 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#mermaid-1796474563489 rect.text{fill:none;stroke-width:0;}#mermaid-1796474563489 .icon-shape,#mermaid-1796474563489 .image-shape{background-color:white;text-align:center;}#mermaid-1796474563489 .icon-shape p,#mermaid-1796474563489 .image-shape p{background-color:white;padding:2px;}#mermaid-1796474563489 .icon-shape .label rect,#mermaid-1796474563489 .image-shape .label rect{opacity:0.5;background-color:white;fill:white;}#mermaid-1796474563489 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#mermaid-1796474563489 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#mermaid-1796474563489 .node .neo-node{stroke:#999;}#mermaid-1796474563489 [data-look="neo"].node rect,#mermaid-1796474563489 [data-look="neo"].cluster rect,#mermaid-1796474563489 [data-look="neo"].node polygon{stroke:url(#mermaid-1796474563489-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#mermaid-1796474563489 [data-look="neo"].swimlane.cluster rect{filter:none;}#mermaid-1796474563489 [data-look="neo"].node path{stroke:url(#mermaid-1796474563489-gradient);stroke-width:1px;}#mermaid-1796474563489 [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#mermaid-1796474563489 [data-look="neo"].node .neo-line path{stroke:#999;filter:none;}#mermaid-1796474563489 [data-look="neo"].node circle{stroke:url(#mermaid-1796474563489-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#mermaid-1796474563489 [data-look="neo"].node circle .state-start{fill:#000000;}#mermaid-1796474563489 [data-look="neo"].icon-shape .icon{fill:url(#mermaid-1796474563489-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#mermaid-1796474563489 [data-look="neo"].icon-shape .icon-neo path{stroke:url(#mermaid-1796474563489-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#mermaid-1796474563489 :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="mermaid-1796474563489_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></polygon></marker><marker id="mermaid-1796474563489_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="mermaid-1796474563489_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="mermaid-1796474563489_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="mermaid-1796474563489_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="mermaid-1796474563489_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"></path></marker><marker id="mermaid-1796474563489_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"><g class="cluster" id="mermaid-1796474563489-MAIN" data-look="classic"><rect style="" x="8" y="266" width="640" height="336"></rect><g class="cluster-label" transform="translate(269.55859375, 266)"><g><rect class="background" style="stroke: none"></rect><text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Foreground</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> loop</tspan></tspan></text></g></g></g><g class="cluster" id="mermaid-1796474563489-IRQ" data-look="classic"><rect style="" x="31.9921875" y="8" width="606.7890625" height="208"></rect><g class="cluster-label" transform="translate(272.95703125, 8)"><g><rect class="background" style="stroke: none"></rect><text y="-10.1" style=""><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em"><tspan font-style="normal" class="text-inner-tspan" font-weight="normal">Interrupt</tspan><tspan font-style="normal" class="text-inner-tspan" font-weight="normal"> context</tspan></tspan></text></g></g></g></g><g class="edgePaths"><path d="M173,87L173,91.167C173,95.333,173,103.667,173,111.333C173,119,173,126,173,129.5L173,133" id="mermaid-1796474563489-L_A_B_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_A_B_0" data-points="W3sieCI6MTczLCJ5Ijo4N30seyJ4IjoxNzMsInkiOjExMn0seyJ4IjoxNzMsInkiOjEzN31d" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path><path d="M483,87L483,91.167C483,95.333,483,103.667,483,111.333C483,119,483,126,483,129.5L483,133" id="mermaid-1796474563489-L_T_U_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_T_U_0" data-points="W3sieCI6NDgzLCJ5Ijo4N30seyJ4Ijo0ODMsInkiOjExMn0seyJ4Ijo0ODMsInkiOjEzN31d" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path><path d="M173,191L173,195.167C173,199.333,173,207.667,173,216C173,224.333,173,232.667,173,241C173,249.333,173,257.667,173,265.333C173,273,173,280,173,283.5L173,287" id="mermaid-1796474563489-L_B_C_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_B_C_0" data-points="W3sieCI6MTczLCJ5IjoxOTF9LHsieCI6MTczLCJ5IjoyMTZ9LHsieCI6MTczLCJ5IjoyNDF9LHsieCI6MTczLCJ5IjoyNjZ9LHsieCI6MTczLCJ5IjoyOTF9XQ==" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path><path d="M173,369L173,373.167C173,377.333,173,385.667,173,393.333C173,401,173,408,173,411.5L173,415" id="mermaid-1796474563489-L_C_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_C_D_0" data-points="W3sieCI6MTczLCJ5IjozNjl9LHsieCI6MTczLCJ5IjozOTR9LHsieCI6MTczLCJ5Ijo0MTl9XQ==" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path><path d="M173,473L173,477.167C173,481.333,173,489.667,173,497.333C173,505,173,512,173,515.5L173,519" id="mermaid-1796474563489-L_D_E_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_D_E_0" data-points="W3sieCI6MTczLCJ5Ijo0NzN9LHsieCI6MTczLCJ5Ijo0OTh9LHsieCI6MTczLCJ5Ijo1MjN9XQ==" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path><path d="M483,191L483,195.167C483,199.333,483,207.667,483,216C483,224.333,483,232.667,483,241C483,249.333,483,257.667,483,265.333C483,273,483,280,483,283.5L483,287" id="mermaid-1796474563489-L_U_F_0" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_U_F_0" data-points="W3sieCI6NDgzLCJ5IjoxOTF9LHsieCI6NDgzLCJ5IjoyMTZ9LHsieCI6NDgzLCJ5IjoyNDF9LHsieCI6NDgzLCJ5IjoyNjZ9LHsieCI6NDgzLCJ5IjoyOTF9XQ==" data-look="classic" marker-end="url(#mermaid-1796474563489_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g class="edgeLabel"><g class="label" data-id="L_A_B_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_T_U_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_B_C_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_C_D_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_D_E_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_U_F_0" transform="translate(0, 0)"><text y="-10.1" text-anchor="middle"><tspan class="text-outer-tspan row" x="0" y="-0.1em" dy="1.1em" text-anchor="middle"></tspan></text></g></g><g><rect class="background" style="stroke: none"></rect></g></g><g class="nodes"><g class="node default" id="mermaid-1796474563489-flowchart-A-0" data-look="classic" transform="translate(173, 60)"><rect class="basic label-container" style="" x="-56.578125" y="-27" width="113.15625" height="54"></rect><g class="label" style="" transform="translate(-26.578125, -12)"><rect></rect><foreignObject width="53.15625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>SCI8 RX</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-B-1" data-look="classic" transform="translate(173, 164)"><rect class="basic label-container" style="" x="-106.0078125" y="-27" width="212.015625" height="54"></rect><g class="label" style="" transform="translate(-76.0078125, -12)"><rect></rect><foreignObject width="152.015625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Bounded RAM RX ring</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-T-2" data-look="classic" transform="translate(483, 60)"><rect class="basic label-container" style="" x="-89.71875" y="-27" width="179.4375" height="54"></rect><g class="label" style="" transform="translate(-59.71875, -12)"><rect></rect><foreignObject width="119.4375" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>GPT0 every 1 ms</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-U-3" data-look="classic" transform="translate(483, 164)"><rect class="basic label-container" style="" x="-120.78125" y="-27" width="241.5625" height="54"></rect><g class="label" style="" transform="translate(-90.78125, -12)"><rect></rect><foreignObject width="181.5625" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Count and set timer flags</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-C-5" data-look="classic" transform="translate(173, 330)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>Validate complete frame and CRC</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-D-7" data-look="classic" transform="translate(173, 446)"><rect class="basic label-container" style="" x="-120.9765625" y="-27" width="241.953125" height="54"></rect><g class="label" style="" transform="translate(-90.9765625, -12)"><rect></rect><foreignObject width="181.953125" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>PING, ECHO and counters</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-E-9" data-look="classic" transform="translate(173, 550)"><rect class="basic label-container" style="" x="-109.859375" y="-27" width="219.71875" height="54"></rect><g class="label" style="" transform="translate(-79.859375, -12)"><rect></rect><foreignObject width="159.71875" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Complete binary reply</p></span></div></foreignObject></g></g><g class="node default" id="mermaid-1796474563489-flowchart-F-11" data-look="classic" transform="translate(483, 330)"><rect class="basic label-container" style="" x="-130" y="-39" width="260" height="78"></rect><g class="label" style="" transform="translate(-100, -24)"><rect></rect><foreignObject width="200" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="nodeLabel"><p>Consume flags; LED and diagnostic Log</p></span></div></foreignObject></g></g></g></g></g><defs><filter id="mermaid-1796474563489-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><defs><filter id="mermaid-1796474563489-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><linearGradient id="mermaid-1796474563489-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="hsl(0, 0%, 83.3333333333%)" stop-opacity="1"></stop><stop offset="100%" stop-color="hsl(0, 0%, 88.9215686275%)" stop-opacity="1"></stop></linearGradient></svg></pre>
+<ul>
+<li>ISR 僅收資料、更新有界狀態或設定 timer 旗標。</li>
+<li>封包驗證、回覆、LED 與文字輸出在前景處理。</li>
+<li>資料介面使用 SCI8 RAM ring。</li>
+<li>PING／ECHO 與串流測試使用診斷資料，不安裝 App。</li>
+</ul>
+<h2 id="機制與原始碼">機制與原始碼</h2>
+<table>
+<thead>
+<tr>
+<th>原始碼</th>
+<th>責任</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/custom_func.c/.h</code></td>
+<td><code>hardware_init()</code>、<code>loop()</code>、timer 旗標、LED 與 <code>SendChar()</code></td>
+</tr>
+<tr>
+<td><code>src/misc_config.c/.h</code></td>
+<td>旗標與 buffer 操作、dump helpers</td>
+</tr>
+<tr>
+<td><code>src/retarget.c/.h</code>、<code>retarget_full.inc</code></td>
+<td>完整 <code>tiny_printf()</code> 格式器與獨立 Log</td>
+</tr>
+<tr>
+<td><code>src/hal/device/</code></td>
+<td>FSP board adapter、資料通道</td>
+</tr>
+<tr>
+<td><code>src/hal/isp/</code></td>
+<td>frame、role command、CRC128 與前景 orchestration</td>
+</tr>
+<tr>
+<td><code>src/hal/image/</code></td>
+<td>metadata、A3V1 layout 與 installed-image gate</td>
+</tr>
+</tbody>
+</table>
+<p>配對 Boot 工程的 <code>src/hal/flash/</code> 另管理 HP Flash API 與 128-byte page writer。
+App／Transfer 不注入 erase／program callback。
+每個工程保有自己的 source、FSP configuration 與建置工具。</p>
+<p>配對工程：<code>Sample_Project_RA6M3_ISP_Boot_loader_Xmodem</code>、<code>Sample_Project_RA6M3_ISP_Boot_loader_Xmodem_app</code>。
+相同介面的 standalone 工程：<code>Sample_Project_RA6M3_Xmodem_Transfer</code>。</p>
+<h2 id="參考資料">參考資料</h2>
+<ul>
+<li><a href="https://www.renesas.com/en/document/mat/ek-ra6m3-v1-users-manual">EK-RA6M3 v1 使用手冊</a></li>
+<li><a href="https://github.com/renesas/fsp">Renesas FSP</a>，此工程選用 6.7.0。</li>
+<li><a href="https://released.github.io/slide_simple_renesas_isp_tool/">Tool 操作指南</a></li>
+</ul>
+<p>實板驗證需涵蓋 standalone 執行、資料傳輸、default／大尺寸 App 更新與重啟。
+建置及記憶體模型不代表電氣條件與實際 Flash／開機時序已驗證。</p>
+<h2 id="XMODEM-流程">XMODEM 流程</h2>
+<ul>
+<li>EK-RA6M3 v1 使用 SCI8 傳送 XMODEM-CRC128 資料，SCI7 獨立輸出 Log。</li>
+<li>Standalone Transfer 以 command <code>0x24</code> 與 RAM sink 執行 PING／ECHO／counters 及 CRC128 串流。不需要 App BIN，也不擦寫 Flash。</li>
+<li>配對 Boot／App 支援正式 App，以及 64、128、256、512、1024、1952 KiB 更新映像。</li>
+<li>完成條件包含 END／EOT 回覆、完整映像 CRC、APP_READY 與全部 256-byte installed metadata。</li>
+<li>目前 Boot 在每個成功的 128-byte page 後輸出 Log。公開耗時包含文字輸出，並標示 Boot 量測設定。</li>
+<li>Host counter assessment 維持 <code>UNAVAILABLE</code>。Bridge UART counters 與 Device lifetime snapshot 保留各自的計數範圍。</li>
+<li><a href="https://released.github.io/slide_boot_loader_for_RA6/experiments.html#ra6m3-xmodem-update-measurements">更新耗時與來源報告</a>。</li>
+<li>來源碼：<a href="https://github.com/released/Sample_Project_RA6M3_Xmodem_Transfer">Transfer</a>／<a href="https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem">Boot</a>／<a href="https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem_app">App</a>。</li>
+</ul>
+<div class="mermaidTooltip" style="opacity: 0; position: absolute; text-align: center; max-width: 200px; padding: 2px; font-size: 12px; background: rgb(255, 255, 222); border: 1px solid rgb(51, 51, 51); border-radius: 2px; pointer-events: none; z-index: 100;"></div></body></html>

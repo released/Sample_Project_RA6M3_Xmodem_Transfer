@@ -1,0 +1,55 @@
+/docs/internal/
+/github_push.bat
+/.settings/language.settings.xml
+/.metadata/
+/.e2build-workspace/
+/tmp/
+**/*.o
+**/*.d
+**/*.su
+**/*.gcda
+**/*.gcno
+**/*.tmp
+
+# Visual Studio and compiler intermediates
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+*.obj
+*.pch
+*.idb
+*.pdb
+*.ilk
+*.res
+*.iobj
+*.ipdb
+*.tlog
+*.lastbuildstate
+
+# Reproducible build subdirectories
+**/build/obj/
+**/build/tests/
+**/build/verify/
+**/build/verify_obj/
+**/build/CMakeFiles/
+**/build/x64/
+**/build/*.exp
+**/build/*.lib
+
+# Do not ignore the whole build directory here. Projects may intentionally
+# version or package EXE, INI, DLL, firmware image, or other delivery files.
+
+/MANUAL_CLEANUP.md
+
+# Local debugger state and generated build outputs
+JLink*.log
+*.jlink
+*.launch
+/script
+/Debug/*
+/Release/
+/.settings/
+/github_push.bat
+!/Debug/Sample_Project_RA6M3_Xmodem_Transfer.hex
