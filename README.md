@@ -22,7 +22,7 @@ Transfer 使用自己的 programmer HEX／ELF。測試不需要 App BIN，且未
 
 ## 完整指南
 
-完整指南以繁體中文提供：[Markdown](docs/PROJECT_GUIDE.md) · [離線 HTML](docs/PROJECT_GUIDE.html) · [PDF](docs/PROJECT_GUIDE.pdf)
+[Markdown](docs/PROJECT_GUIDE.md) · [離線 HTML](docs/PROJECT_GUIDE.html) · [PDF](docs/PROJECT_GUIDE.pdf)
 
 - [接線與供電](docs/PROJECT_GUIDE.html#接線與供電)
 - [Boot mode 與版載 J-Link](docs/PROJECT_GUIDE.html#Boot-mode-與版載-J-Link)
@@ -30,8 +30,8 @@ Transfer 使用自己的 programmer HEX／ELF。測試不需要 App BIN，且未
 
 配對工程：`Sample_Project_RA6M3_ISP_Boot_loader_Xmodem`、`Sample_Project_RA6M3_ISP_Boot_loader_Xmodem_app`。獨立傳輸工程：`Sample_Project_RA6M3_Xmodem_Transfer`。
 
-- 一般 Flash 執行時，J16 保持開路。J10 DEBUG USB 提供版載 J-Link／SWD 燒錄。
-- SCI7 Log 使用獨立、相容 3.3 V 的 USB-UART adapter，連接 J23，與 debug 連線分開。
+J16 保持開路以執行使用者 Flash。J10 DEBUG USB 提供版載 J-Link／SWD 燒錄。
+SCI7 Log 使用 J23 上的獨立 3.3 V 相容 USB-UART，與除錯連線分開。
 
 ## UART terminal 與 ALIVE
 
@@ -46,7 +46,7 @@ Transfer 使用自己的 programmer HEX／ELF。測試不需要 App BIN，且未
 ## 封包 trace
 
 - Custom Transfer 與 App 沿用 RL78／RH850 的 framed RX／TX 格式，包含 sequence、command、length 與完整 payload。
-- Payload 使用大寫十六進位，每行 8 bytes，以 CRLF 換行。最後不足 8 bytes 的資料也以 CRLF 完整換行，空 payload 顯示 `data=[]`。
+- Payload 使用大寫十六進位，每行 8 bytes。最後不足 8 bytes 的資料也完整換行，空 payload 顯示 `data=[]`。
 - 格式化由前景透過完整 `tiny_printf()` 處理。中斷 callback 僅排入資料。
 - 4 筆有界佇列讓資料協定在 Log 輸出跟不上時仍可繼續處理。佇列滿時顯示 `TRACE ISP LOG_DROP=0xNNNN`。
 - I2C TX 於實體回覆完成後才列印。放棄的回覆不列為已送達。
@@ -68,7 +68,7 @@ Transfer 使用自己的 programmer HEX／ELF。測試不需要 App BIN，且未
 - Standalone Transfer 以 command `0x24` 與 RAM sink 執行 PING／ECHO／counters 及 CRC128 串流。不需要 App BIN，也不擦寫 Flash。
 - 配對 Boot／App 支援正式 App，以及 64、128、256、512、1024、1952 KiB 更新映像。
 - 完成條件包含 END／EOT 回覆、完整映像 CRC、APP_READY 與全部 256-byte installed metadata。
-- 目前 Boot 在每個成功的 128-byte page 後輸出 Log。公開耗時包含文字輸出，並標示 Boot 量測設定。
+- `RA6M3_BOOT_LOG_ENABLE` 控制 Boot 文字，預設為 `0`。目前耗時表使用關閉 Boot Log 的設定，逐頁 Log 開啟的量測另外保留。
 - Host counter assessment 維持 `UNAVAILABLE`。Bridge UART counters 與 Device lifetime snapshot 保留各自的計數範圍。
 - [更新耗時與來源報告](https://released.github.io/slide_boot_loader_for_RA6/experiments.html#ra6m3-xmodem-update-measurements)。
 - 來源碼：[Transfer](https://github.com/released/Sample_Project_RA6M3_Xmodem_Transfer)／[Boot](https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem)／[App](https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem_app)。

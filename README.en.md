@@ -17,7 +17,7 @@ Standalone Xmodem transfer example for EK-RA6M3, with PING, ECHO and counters.
 3. Connect the data interface and separate diagnostic Log. Use **Open + Probe Host** in the Tool.
 4. Select **Xmodem Transfer → Discover Test Target → Transfer Test**.
 
-Command `0x24` starts the XMODEM-CRC128 stream into a diagnostic RAM sink and checks CRC32.
+Command `0x24` starts the XMODEM-CRC128 stream, writes to the diagnostic RAM sink and checks CRC32.
 
 The standalone programmer HEX/ELF is the input. Transfer tests require no App BIN and link no Flash erase/program services.
 
@@ -41,13 +41,13 @@ SCI7 Log uses a separate 3.3-V-compatible USB-UART adapter on J23; it is indepen
 - Terminal commands `Z`, `z`, `X` and `x` request a normal MCU software reset, without Enter.
 - Foreground `UARTx_Process()` owns these keys. An active ISP stream, incomplete packet or outstanding reply defers reset until idle.
 - The reset message completes before reset. This does not send Tool Enter Boot or set an ENTER cookie.
-- Each ALIVE line increments the independent `uint32_t g_u32_counter` by 1: `count=1, 2, 3...`. Startup initializes it to 0.
+- Each ALIVE line increments an independent `uint32_t g_u32_counter` by 1: `count=1, 2, 3...`. Startup initializes it to 0.
 - `get_tick()` remains the 1 ms timer and timeout source. Boot has no terminal command handler.
 
 ## Packet trace
 
 - Custom Transfer and App use the same framed RX/TX trace format as RL78/RH850: sequence, command, length and complete payload.
-- Payload bytes use uppercase hexadecimal, 8 bytes per CRLF row. The final row shorter than 8 bytes also ends with CRLF; empty payloads use `data=[]`.
+- Payload bytes use uppercase hexadecimal, 8 bytes per CRLF row. A final row with fewer than 8 bytes also ends with CRLF. Empty payloads use `data=[]`.
 - The foreground handles formatting through the complete `tiny_printf()` formatter. Interrupt callbacks only queue data.
 - A bounded 4-record queue keeps protocol handling active when Log output cannot keep up. Overflow is reported as `TRACE ISP LOG_DROP=0xNNNN`.
 - I2C TX is logged after physical reply completion. An abandoned reply is not logged as delivered.
@@ -69,7 +69,7 @@ SCI7 Log uses a separate 3.3-V-compatible USB-UART adapter on J23; it is indepen
 - Standalone Transfer uses command `0x24` with a RAM sink for PING/ECHO/counters and CRC128 streaming. It requires no App BIN and writes no Flash.
 - The paired Boot/App supports the formal App and 64, 128, 256, 512, 1024 and 1952 KiB update images.
 - Completion requires END/EOT acknowledgement, full-image CRC, APP_READY and all 256 installed metadata bytes.
-- The current Boot logs every successful 128-byte page. Published timings include this text output and identify the Boot profile.
+- `RA6M3_BOOT_LOG_ENABLE` controls Boot text and defaults to `0`. Current measurements use Boot Log disabled. Measurements with per-page Log enabled remain separately identified.
 - Host counter assessment remains `UNAVAILABLE`; Bridge UART counters and Device lifetime snapshots retain their separate scope.
 - [Update timings and source reports](https://released.github.io/slide_boot_loader_for_RA6/experiments.html#ra6m3-xmodem-update-measurements).
 - Source repositories: [Transfer](https://github.com/released/Sample_Project_RA6M3_Xmodem_Transfer) / [Boot](https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem) / [App](https://github.com/released/Sample_Project_RA6M3_ISP_Boot_loader_Xmodem_app).
